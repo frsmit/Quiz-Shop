@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { formatDuration } from '../shared/constants';
 import { envelope } from '../shared/messages';
 import type { UiToWorkerMessage, WorkerResponse } from '../shared/messages';
-import type { ExtensionSettings, RuntimeStatus } from '../shared/types';
+import type { ExtensionSettings, RuntimeStatus, UpdateStatus } from '../shared/types';
 
 async function send(message: UiToWorkerMessage): Promise<WorkerResponse> {
   return (await chrome.runtime.sendMessage(envelope(message))) as WorkerResponse;
@@ -14,6 +14,14 @@ const STATUS_COPY: Record<RuntimeStatus['status'], { label: string; tone: string
   starting: { label: 'Starting soon', tone: 'warn' },
   disabled: { label: 'Detection off', tone: 'off' },
 };
+
+/** "11 Dec, 10:15" in the user's locale. */
+function formatBuildTime(iso: string): string {
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime())
+    ? iso
+    : date.toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+}
 
 interface SiteState {
   /** Origin of the active tab, or null when it is not an http(s) page. */
@@ -29,6 +37,7 @@ export function App() {
   const [site, setSite] = useState<SiteState>({ origin: null, enabled: false, builtIn: false });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [update, setUpdate] = useState<UpdateStatus | null>(null);
   const tabId = useRef<number | null>(null);
 
   const loadSite = useCallback(async (current: ExtensionSettings) => {
@@ -75,6 +84,22 @@ export function App() {
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  // Asks the backend, so it runs on its own and never holds up the popup.
+  useEffect(() => {
+    void send({ kind: 'update:check' }).then((response) => {
+      if (response.ok && response.kind === 'update') setUpdate(response.status);
+    });
+  }, []);
+
+  const downloadUpdate = () => {
+    if (update?.updaterUrl) void chrome.tabs.create({ url: update.updaterUrl });
+  };
+
+  const restartForUpdate = () => {
+    setBusy(true);
+    void send({ kind: 'update:restart' });
+  };
 
   // Tick the countdown while the start delay is running.
   useEffect(() => {
@@ -167,6 +192,35 @@ export function App() {
           </p>
         </div>
       </header>
+
+      {update?.state === 'installed' ? (
+        <section className="update" aria-label="Update">
+          <p>
+            <strong>Update installed.</strong> Restart the extension to start using it
+            {update.latest ? ` (built ${formatBuildTime(update.latest.builtAt)})` : ''}.
+          </p>
+          <button type="button" className="primary" onClick={restartForUpdate} disabled={busy}>
+            Restart to finish
+          </button>
+        </section>
+      ) : null}
+
+      {update?.state === 'available' ? (
+        <section className="update" aria-label="Update">
+          <p>
+            <strong>Update available</strong>
+            {update.latest ? ` (built ${formatBuildTime(update.latest.builtAt)})` : ''}. Download the
+            updater, run it, then open this menu again.
+          </p>
+          <button type="button" className="primary" onClick={downloadUpdate}>
+            Download update
+          </button>
+          <p className="hint">
+            Already have it? Run <code>Update Quiz Assistant.bat</code> in{' '}
+            <code>%LOCALAPPDATA%\Quiz Assistant</code> again instead.
+          </p>
+        </section>
+      ) : null}
 
       <button
         type="button"

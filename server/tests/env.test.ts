@@ -20,6 +20,22 @@ describe('environment defaults', () => {
     expect(() => env({ NODE_ENV: 'production' })).toThrow(/API_ACCESS_KEY: required/);
   });
 
+  it('refuses to listen on the network without an API key, in any mode', () => {
+    for (const HOST of ['0.0.0.0', '192.168.1.20', '::']) {
+      expect(() => env({ NODE_ENV: 'development', HOST })).toThrow(
+        /API_ACCESS_KEY: required when HOST=/,
+      );
+    }
+    const shared = env({ NODE_ENV: 'development', HOST: '0.0.0.0', API_ACCESS_KEY: 'a-long-secret' });
+    expect(shared.HOST).toBe('0.0.0.0');
+  });
+
+  it('needs no API key while it listens on loopback only', () => {
+    for (const HOST of ['127.0.0.1', '127.1.2.3', 'localhost', '::1', '[::1]']) {
+      expect(env({ NODE_ENV: 'development', HOST }).HOST).toBe(HOST);
+    }
+  });
+
   it('honours explicit HOST and CORS settings in production', () => {
     const parsed = env({
       NODE_ENV: 'production',

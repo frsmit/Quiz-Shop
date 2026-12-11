@@ -44,6 +44,27 @@ export async function writeSettings(value: unknown): Promise<ExtensionSettings> 
   return settings;
 }
 
+/** Backend URLs that were the default in earlier versions. */
+const FORMER_DEFAULT_BACKEND_URLS: readonly string[] = ['http://127.0.0.1:3000'];
+const MIGRATIONS_STORAGE_KEY = 'migrations';
+const BACKEND_PORT_MIGRATION = 'backend-port-9090';
+
+/**
+ * The default backend port moved from 3000, which other dev servers tend to
+ * hold, to 9090. Settings saved with the old default follow it - once per
+ * device, so a user who picks port 3000 afterwards keeps that choice.
+ */
+export async function migrateSettings(settings: ExtensionSettings): Promise<ExtensionSettings> {
+  const stored = await chrome.storage.local.get(MIGRATIONS_STORAGE_KEY);
+  const done = Array.isArray(stored[MIGRATIONS_STORAGE_KEY]) ? (stored[MIGRATIONS_STORAGE_KEY] as string[]) : [];
+  if (done.includes(BACKEND_PORT_MIGRATION)) return settings;
+
+  await chrome.storage.local.set({ [MIGRATIONS_STORAGE_KEY]: [...done, BACKEND_PORT_MIGRATION] });
+  return FORMER_DEFAULT_BACKEND_URLS.includes(settings.backendUrl)
+    ? { ...settings, backendUrl: DEFAULT_SETTINGS.backendUrl }
+    : settings;
+}
+
 /**
  * The settings a content script may see. Content scripts run inside pages
  * the extension does not control, so neither key leaves the worker: the

@@ -24,7 +24,8 @@ function splitCsv(value: string): string[] {
 
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-  PORT: z.coerce.number().int().min(1).max(65535).default(3000),
+  // 9090 rather than the common 3000, which other dev servers tend to hold.
+  PORT: z.coerce.number().int().min(1).max(65535).default(9090),
   /** Unset means loopback in development and all interfaces in production,
    *  which is what a hosted container or PaaS needs. */
   HOST: z.string().optional(),
@@ -60,6 +61,14 @@ const envSchema = z.object({
    * ever used.
    */
   ALLOW_CLIENT_AI_KEYS: booleanish.default(true),
+
+  /**
+   * Offer the built extension (extension/dist) to other computers at
+   * /api/extension/*, so they can install and update it from this backend.
+   */
+  EXTENSION_SHARING: booleanish.default(true),
+  /** Where that build is; defaults to the repository's extension/dist. */
+  EXTENSION_DIST_DIR: z.string().optional(),
 
   /** Shared secret the extension must present, when set. */
   API_ACCESS_KEY: z.string().optional(),
@@ -130,6 +139,12 @@ export type Env = Omit<ParsedEnv, 'HOST' | 'CORS_ALLOWED_ORIGINS'> & {
 const DEV_CORS = ['chrome-extension://*', 'http://localhost:5173'];
 const PROD_CORS = ['chrome-extension://*'];
 
+/** Whether binding to `host` keeps the backend reachable from this machine only. */
+export function isLoopbackHost(host: string): boolean {
+  const bare = host.trim().toLowerCase().replace(/^\[|\]$/g, '');
+  return bare === 'localhost' || bare === '::1' || /^127(\.\d{1,3}){3}$/.test(bare);
+}
+
 /** Environment-dependent defaults, plus rules that only hold in production. */
 function finalize(parsed: ParsedEnv): Env {
   const production = parsed.NODE_ENV === 'production';
@@ -141,9 +156,21 @@ function finalize(parsed: ParsedEnv): Env {
     );
   }
 
+  const host = parsed.HOST ?? (production ? '0.0.0.0' : '127.0.0.1');
+
+  // Reachable from other machines (sharing on a LAN, say) means anyone on
+  // that network could spend the provider keys in .env and read the history.
+  if (!isLoopbackHost(host) && !parsed.API_ACCESS_KEY) {
+    throw new Error(
+      `Invalid environment configuration:\n  API_ACCESS_KEY: required when HOST=${host}, ` +
+        'because other machines on the network can then reach the backend. Set one, ' +
+        'and enter the same value as "Backend access key" in each extension that uses it.',
+    );
+  }
+
   return {
     ...parsed,
-    HOST: parsed.HOST ?? (production ? '0.0.0.0' : '127.0.0.1'),
+    HOST: host,
     CORS_ALLOWED_ORIGINS: parsed.CORS_ALLOWED_ORIGINS ?? (production ? PROD_CORS : DEV_CORS),
   };
 }

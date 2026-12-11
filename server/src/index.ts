@@ -2,7 +2,8 @@
  * Server entry point: configuration, startup and graceful shutdown.
  */
 import { createApp } from './app.js';
-import { getEnv } from './config/env.js';
+import { networkInterfaces } from 'node:os';
+import { getEnv, isLoopbackHost } from './config/env.js';
 import { getLogger } from './config/logger.js';
 import { ProviderFactory } from './providers/provider.factory.js';
 import { createPersistence } from './db/persistence.js';
@@ -55,6 +56,13 @@ async function main(): Promise<void> {
       },
       'Backend listening',
     );
+    if (!isLoopbackHost(env.HOST)) {
+      log.info(
+        { urls: networkUrls(env.HOST, env.PORT) },
+        'Reachable from other machines: enter one of these as "Backend URL" in their extension, ' +
+          'and API_ACCESS_KEY as its "Backend access key"',
+      );
+    }
   });
 
   const shutdown = (signal: string) => {
@@ -72,6 +80,28 @@ async function main(): Promise<void> {
 
   process.on('SIGINT', () => shutdown('SIGINT'));
   process.on('SIGTERM', () => shutdown('SIGTERM'));
+}
+
+/**
+ * The URLs another machine on the network can use to reach the backend, real
+ * adapters first: Hyper-V, WSL, VirtualBox (192.168.56.0/24, even when named
+ * "Ethernet N"), VMware and Docker add ones other machines cannot reach.
+ */
+function networkUrls(host: string, port: number): string[] {
+  if (host !== '0.0.0.0' && host !== '::') return [`http://${host}:${port}`];
+  const rank = (name: string, address: string): number => {
+    if (/vethernet|virtual|vmware|vbox|hyper-v|wsl|docker|loopback/i.test(name)) return 2;
+    if (address.startsWith('192.168.56.')) return 2;
+    return /wi-?fi|wlan|wireless/i.test(name) ? 0 : 1;
+  };
+  return Object.entries(networkInterfaces())
+    .flatMap(([name, entries]) =>
+      (entries ?? [])
+        .filter((entry) => entry.family === 'IPv4' && !entry.internal)
+        .map((entry) => ({ address: entry.address, rank: rank(name, entry.address) })),
+    )
+    .sort((a, b) => a.rank - b.rank)
+    .map((entry) => `http://${entry.address}:${port}`);
 }
 
 main().catch((error: unknown) => {

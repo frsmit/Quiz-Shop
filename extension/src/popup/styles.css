@@ -151,6 +151,25 @@ button.primary {
   color: var(--text);
 }
 
+.update {
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  padding: 12px;
+  display: grid;
+  gap: 9px;
+  background: var(--surface);
+}
+
+.update p {
+  margin: 0;
+  font-size: 12.5px;
+}
+
+.update code {
+  font-size: 11.5px;
+  word-break: break-all;
+}
+
 .counts {
   display: grid;
   grid-template-columns: repeat(3, 1fr);

@@ -28,6 +28,35 @@ export async function saveSettings(settings: ExtensionSettings): Promise<Extensi
   return response.ok && response.kind === 'settings' ? response.settings : null;
 }
 
+/**
+ * A backend on another machine (one shared on the local network, say) needs
+ * host access: Chrome's local-network protection can otherwise block the
+ * service worker's requests to a private address. The manifest already
+ * covers localhost and 127.0.0.1, and `http://*` / `https://*` are optional
+ * permissions, so this prompts at most once per host. Must run from a click.
+ * Resolves false only when the user declined.
+ */
+export async function grantBackendAccess(backendUrl: string): Promise<boolean> {
+  let url: URL;
+  try {
+    url = new URL(backendUrl);
+  } catch {
+    return true; // The worker falls back to the default URL.
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return true;
+  if (url.hostname === 'localhost' || url.hostname === '127.0.0.1') return true;
+
+  // Match patterns ignore the port, so one grant covers the host.
+  const origins = [`${url.protocol}//${url.hostname}/*`];
+  try {
+    // Already granted resolves true without a prompt.
+    return await chrome.permissions.request({ origins });
+  } catch {
+    // An address Chrome cannot express as a pattern: let the request try anyway.
+    return true;
+  }
+}
+
 export async function getStatus(): Promise<RuntimeStatus | null> {
   const response = await send({ kind: 'run:get' });
   return response.ok && response.kind === 'run' ? response.status : null;

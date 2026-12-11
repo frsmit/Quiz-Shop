@@ -512,7 +512,7 @@ AI_API_KEY=
 
 ALLOW_CLIENT_AI_KEYS=true   # use a key entered in the extension's settings
 
-PORT=3000
+PORT=9090
 ```
 
 The full list — CORS origins, rate limits, timeouts, body size, cache settings,
@@ -543,7 +543,7 @@ No key is needed in `server/.env`: enter one in the extension's settings.
 ```bash
 npm install          # installs both workspaces
 
-npm run dev          # backend on http://localhost:3000 (watch mode)
+npm run dev          # backend on http://localhost:9090 (watch mode)
 npm run demo         # demo quiz site on http://localhost:5173
 npm run build:extension   # writes extension/dist
 ```
@@ -581,6 +581,85 @@ npm run demo      # terminal 3
 
 It always picks the second option, so you can see at a glance whether the
 answer reached the page.
+
+### Sharing the backend on your network
+
+Other computers on the same network can use one machine's backend, each with
+only the extension installed. No router port forwarding is needed; that is
+for reaching a machine from the internet.
+
+**On the computer running the backend**, double-click
+**`Share Quiz Assistant on Network.bat`** (or run
+`"Start Quiz Assistant.bat" share`). It:
+
+1. makes sure `server/.env` has an `API_ACCESS_KEY`, generating one if not;
+2. lets the backend's port through Windows Firewall (`scripts/open-firewall.ps1`;
+   Windows asks for administrator approval, only when something needs
+   changing). It adds an inbound rule for the port on every network profile,
+   because Windows often files office Wi-Fi as *Public*. It also disables any
+   inbound **Block** rule for the `node.exe` that runs the backend: Windows
+   creates those when its "Allow Node.js?" prompt is dismissed, and a Block
+   rule beats every Allow rule. Re-enable them in *Windows Defender Firewall
+   with Advanced Security → Inbound Rules* to undo;
+3. starts the backend on `0.0.0.0` for this run only, and prints the
+   updater link and **Backend access key** to give out.
+
+**On each other computer** (Windows 10 1803 or later; nothing else to install):
+
+1. Open `http://<address>:9090/api/extension/updater` in Chrome and run the
+   downloaded `Update Quiz Assistant.bat`. Chrome and SmartScreen warn about
+   downloaded scripts, so choose *Keep*, then *More info → Run anyway*. It
+   installs the extension in `%LOCALAPPDATA%\Quiz Assistant\extension`, opens
+   Chrome's extensions page and puts that path on the clipboard for **Load
+   unpacked**.
+2. In the extension's Settings → Backend, the Backend URL is already filled in.
+   Enter the access key, click **Save changes**, and choose **Allow** when
+   Chrome asks to reach that address. Then enable the quiz site under Sites,
+   as usual.
+
+Enter the same access key in your own extension too, because once a key is set
+every request needs it.
+
+#### Updating the other computers
+
+Chrome cannot update an unpacked extension by itself, so updates take two
+clicks on each computer:
+
+1. Rebuild on the backend computer (`npm run build:extension`, or
+   `"Start Quiz Assistant.bat" rebuild`). The running backend picks up the new
+   build at once.
+2. On another computer, the extension's toolbar menu shows **Update
+   available**. **Download update** fetches the updater; running it replaces
+   the files (a copy of it also stays in `%LOCALAPPDATA%\Quiz Assistant`, to
+   run directly). The menu then shows **Restart to finish**, which reloads the
+   extension. Restarting Chrome does the same.
+
+How it works: each build writes `build-info.json` with a build ID that is also
+compiled into the extension. The backend serves the build at
+`/api/extension/version`, `/download` (a ZIP without source maps, plus the
+backend's address for first installs) and `/updater`. These three need no
+access key, because a first install has none yet and the build holds no
+secrets. Set `EXTENSION_SHARING=false` to turn them off. The extension
+compares the build it loaded with the one on the backend, and with the one now
+on disk. Your own extension, loaded from `extension/dist`, sees **Restart to
+finish** after every rebuild, too.
+
+Things to know:
+
+- The backend refuses to listen on anything but loopback without an
+  `API_ACCESS_KEY`, in any `NODE_ENV`. Anyone with the key spends the provider
+  keys in `server/.env` and can read the question history, so give it only to
+  people you trust. A user can still bring their own provider key from their
+  extension's settings.
+- Everyone shares the backend's provider quota, and its rate limit
+  (`RATE_LIMIT_MAX` per minute) applies per computer. Gemini's free tier
+  allows 15 requests a minute in total.
+- If another computer cannot connect, first open
+  `http://<address>:9090/api/health` in its browser. Common causes are a
+  backend started without sharing (the window must come from `Share Quiz
+  Assistant on Network.bat`; a plain start listens on 127.0.0.1 only), a
+  declined administrator prompt, a different network (or a Wi-Fi with client
+  isolation), or a firewall managed by IT policy that ignores local rules.
 
 ---
 

@@ -38,7 +38,7 @@ interface HarnessResult {
 }
 
 async function run(options: HarnessOptions = {}): Promise<HarnessResult[]> {
-  const backendUrl = options.backendUrl ?? 'http://localhost:3000';
+  const backendUrl = options.backendUrl ?? 'http://localhost:9090';
   const fill = options.fill ?? true;
 
   const detected = detectQuestions(document, {

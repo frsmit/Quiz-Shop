@@ -31,6 +31,7 @@ import {
 } from './controllers/history.controller.js';
 import { errorHandler, notFoundHandler } from './middleware/error-handler.js';
 import { buildAuth, buildCors, buildRateLimit } from './middleware/security.js';
+import { ExtensionShare, extensionRouter } from './extension/extension-share.js';
 
 export interface AppDependencies {
   env?: Env;
@@ -39,6 +40,8 @@ export interface AppDependencies {
   /** What the health endpoint reports about persistence. */
   persistence?: PersistenceStatus;
   factory?: ProviderRegistry;
+  /** The extension build offered to other computers; null turns that off. */
+  extension?: ExtensionShare | null;
 }
 
 export function createApp(dependencies: AppDependencies = {}): Express {
@@ -84,6 +87,16 @@ export function createApp(dependencies: AppDependencies = {}): Express {
   app.use(express.json({ limit: env.MAX_REQUEST_BODY }));
 
   app.get('/api/health', healthHandler(factory, persistence));
+
+  // Before the access-key check: a first install has no key yet, and the
+  // build holds nothing secret. Rate limited like everything else.
+  const extension =
+    dependencies.extension !== undefined
+      ? dependencies.extension
+      : env.EXTENSION_SHARING
+        ? new ExtensionShare(env.EXTENSION_DIST_DIR)
+        : null;
+  if (extension) app.use('/api/extension', extensionRouter(extension, buildRateLimit(env)));
 
   const api = express.Router();
   api.use(buildAuth(env));

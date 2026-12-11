@@ -344,6 +344,12 @@ describe('the worker does not trust the content script', () => {
     expect(sendResponse).not.toHaveBeenCalled();
   });
 
+  it('keeps update checks and restarts away from page scripts', async () => {
+    for (const kind of ['update:check', 'update:restart']) {
+      await expect(send({ kind }, FROM_TAB)).resolves.toMatchObject({ ok: false, code: 'bad_request' });
+    }
+  });
+
   it('rejects an unsupported message kind', async () => {
     await expect(send({ kind: 'definitely:not:a:thing' }, FROM_TAB)).resolves.toMatchObject({
       ok: false,
@@ -568,7 +574,7 @@ describe('options page → service worker → server history', () => {
       page: { enabled: true, entries: [ENTRY], nextBefore: ENTRY.createdAt },
     });
     expect(urls[0]).toBe(
-      'http://127.0.0.1:3000/api/history?limit=25&before=2026-09-26T00%3A00%3A00.000Z',
+      'http://127.0.0.1:9090/api/history?limit=25&before=2026-09-26T00%3A00%3A00.000Z',
     );
   });
 
@@ -583,7 +589,7 @@ describe('options page → service worker → server history', () => {
     );
 
     await send({ kind: 'history:list', limit: 5000, before: 'yesterday' });
-    expect(urls[0]).toBe('http://127.0.0.1:3000/api/history?limit=100');
+    expect(urls[0]).toBe('http://127.0.0.1:9090/api/history?limit=100');
   });
 
   it('reports when the backend keeps no history', async () => {

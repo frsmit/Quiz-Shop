@@ -16,6 +16,7 @@ import type {
   ServerHistoryPage,
   ServerPersistence,
   ServerStats,
+  SharedBuild,
 } from '../shared/types';
 import type { WorkerErrorCode } from '../shared/messages';
 
@@ -105,6 +106,15 @@ function providerHeaders(settings: ExtensionSettings): Record<string, string> {
     headers['x-ai-base-url'] = settings.aiBaseUrl;
   }
   return headers;
+}
+
+/** The extension build the backend shares with the network. */
+export async function fetchSharedBuild(settings: ExtensionSettings): Promise<SharedBuild> {
+  const payload = await call<{ data?: SharedBuild }>('/api/extension/version', { method: 'GET' }, settings);
+  if (!payload.data || typeof payload.data.buildId !== 'string' || typeof payload.data.builtAt !== 'string') {
+    throw new BackendError('The backend returned a malformed build description.', 'provider_error');
+  }
+  return payload.data;
 }
 
 export async function checkHealth(settings: ExtensionSettings): Promise<HealthResponse> {

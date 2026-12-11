@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { DEFAULT_SETTINGS } from '../shared/constants';
 import type { ExtensionSettings } from '../shared/types';
-import { getSettings, saveSettings, send } from './api';
+import { getSettings, grantBackendAccess, saveSettings, send } from './api';
 import { MonitorTab } from './tabs/MonitorTab';
 import { SettingsTab } from './tabs/SettingsTab';
 import { SitesTab } from './tabs/SitesTab';
@@ -84,11 +84,21 @@ export function App() {
   const save = async () => {
     setBusy(true);
     try {
+      // First, while the click still counts as a user gesture.
+      const backendReachable = await grantBackendAccess(settings.backendUrl);
       const result = await saveSettings(settings);
       if (result) {
         setSettings(result);
         setSaved(result);
-        setStatus({ tone: 'ok', message: 'Settings saved.' });
+        setStatus(
+          backendReachable
+            ? { tone: 'ok', message: 'Settings saved.' }
+            : {
+                tone: 'error',
+                message:
+                  'Settings saved, but Chrome was not allowed to reach the backend URL. Save again and choose Allow.',
+              },
+        );
       } else {
         setStatus({ tone: 'error', message: 'The settings could not be saved.' });
       }

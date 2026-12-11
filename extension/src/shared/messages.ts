@@ -19,6 +19,7 @@ import type {
   ServerHistoryPage,
   ServerPersistence,
   ServerStats,
+  UpdateStatus,
 } from './types';
 
 export const MESSAGE_SOURCE = 'ai-browser-assistant' as const;
@@ -49,7 +50,11 @@ export type UiToWorkerMessage =
   | { kind: 'history:stats' }
   | { kind: 'history:clear' }
   | { kind: 'site:enable'; origin: string }
-  | { kind: 'site:disable'; origin: string };
+  | { kind: 'site:disable'; origin: string }
+  /** Compare this build with the one the backend shares. */
+  | { kind: 'update:check' }
+  /** Reload the extension, to pick up files an update replaced. */
+  | { kind: 'update:restart' };
 
 export type WorkerMessage = ContentToWorkerMessage | UiToWorkerMessage;
 
@@ -74,6 +79,7 @@ export type WorkerResponse =
   | { ok: true; kind: 'run'; status: RuntimeStatus }
   | { ok: true; kind: 'log'; entries: ActivityEntry[] }
   | { ok: true; kind: 'stats'; stats: ActivityStats }
+  | { ok: true; kind: 'update'; status: UpdateStatus }
   | { ok: true; kind: 'ack' }
   | { ok: false; error: string; code: WorkerErrorCode; retryAfterMs?: number };
 

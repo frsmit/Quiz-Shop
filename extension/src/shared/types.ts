@@ -225,6 +225,31 @@ export interface ServerStats {
   topOrigins: Array<{ origin: string; count: number }>;
 }
 
+/** A build of the extension, as the backend offers it at /api/extension/version. */
+export interface SharedBuild {
+  buildId: string;
+  builtAt: string;
+  version: string;
+}
+
+/**
+ * Where this copy of the extension stands against the build its backend
+ * shares with the network.
+ * - current: nothing newer on offer
+ * - available: the backend has a newer build; run the updater to fetch it
+ * - installed: new files are on disk already; a restart loads them
+ * - unknown: the backend could not be asked, or shares no build
+ */
+export interface UpdateStatus {
+  state: 'current' | 'available' | 'installed' | 'unknown';
+  /** The build running now. */
+  running: { buildId: string; builtAt: string };
+  /** The newer build, for 'available' and 'installed'. */
+  latest?: { buildId: string; builtAt: string };
+  /** Downloads the Windows updater, for 'available'. */
+  updaterUrl?: string;
+}
+
 /** What `/api/health` says about the backend's storage. */
 export interface ServerPersistence {
   database: 'connected' | 'unreachable' | 'not_configured';

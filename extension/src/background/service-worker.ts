@@ -31,9 +31,10 @@ import {
 } from './backend-client';
 import { createAnswerCache } from './cache';
 import { createPacer } from './pacer';
-import { forContentScript, readSettings, sanitize, writeSettings } from './settings';
+import { forContentScript, migrateSettings, readSettings, sanitize, writeSettings } from './settings';
 import { ensureResumedAt, pause, readRunState, readiness, resume } from './run-state';
 import * as activityLog from './activity-log';
+import { adoptSharedBackend, checkForUpdate, loadedBuild } from './updates';
 
 const cache = createAnswerCache();
 const pacer = createPacer();
@@ -60,10 +61,16 @@ const OUTCOMES: readonly ActivityOutcome[] = [
   'error',
 ];
 
-chrome.runtime.onInstalled.addListener(() => {
+// Note which build Chrome loaded, before an update can replace the files.
+void loadedBuild();
+
+chrome.runtime.onInstalled.addListener((details) => {
   void (async () => {
     // Normalise whatever is in storage so later reads have every field.
-    await writeSettings(await readSettings());
+    let settings = await migrateSettings(await readSettings());
+    // A first install from a shared backend already knows where it is.
+    if (details.reason === 'install') settings = (await adoptSharedBackend(settings)) ?? settings;
+    await writeSettings(settings);
     await ensureResumedAt();
     await syncDynamicContentScripts();
     await refreshBadge();
@@ -121,6 +128,16 @@ async function handle(
     await refreshBadge();
     await broadcastSettings(settings);
     return { ok: true, kind: 'settings', settings };
+  }
+
+  if (hasKind(payload, 'update:check')) {
+    return { ok: true, kind: 'update', status: await checkForUpdate(await readSettings()) };
+  }
+
+  if (hasKind(payload, 'update:restart')) {
+    // Answer first: the reload ends this worker and closes the popup.
+    setTimeout(() => chrome.runtime.reload(), 100);
+    return { ok: true, kind: 'ack' };
   }
 
   if (hasKind(payload, 'cache:clear')) {

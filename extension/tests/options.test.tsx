@@ -237,6 +237,42 @@ describe('settings', () => {
     expect(stored.provider).toBe('gemini');
   });
 
+  it('asks for no extra access while the backend is on this machine', async () => {
+    const user = await open('Settings');
+
+    await user.click(screen.getByRole('checkbox', { name: /Fill answers into the page/ }));
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    await screen.findByText('Settings saved.');
+    expect(permissionRequests).toEqual([]);
+  });
+
+  it('asks for access to a backend shared from another machine', async () => {
+    const user = await open('Settings');
+
+    const url = screen.getByLabelText('Backend URL');
+    await user.clear(url);
+    await user.type(url, 'http://192.168.1.20:3000');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    await screen.findByText('Settings saved.');
+    expect(permissionRequests).toEqual([{ origins: ['http://192.168.1.20/*'] }]);
+    expect(stored.backendUrl).toBe('http://192.168.1.20:3000');
+  });
+
+  it('still saves, with a warning, when that access is declined', async () => {
+    permissionGranted = false;
+    const user = await open('Settings');
+
+    const url = screen.getByLabelText('Backend URL');
+    await user.clear(url);
+    await user.type(url, 'http://192.168.1.20:3000');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    await screen.findByText(/Chrome was not allowed to reach the backend URL/);
+    expect(stored.backendUrl).toBe('http://192.168.1.20:3000');
+  });
+
   it('keeps the save button inert until something changes', async () => {
     await open('Settings');
     expect(screen.getByRole('button', { name: 'Save changes' }).hasAttribute('disabled')).toBe(true);

@@ -55,7 +55,7 @@ npm run dev
 ### Check the health endpoint
 
 ```bash
-curl http://127.0.0.1:3000/api/health
+curl http://127.0.0.1:9090/api/health
 ```
 
 - [ ] `"activeProvider": "openai-compatible"`
@@ -66,7 +66,7 @@ curl http://127.0.0.1:3000/api/health
 ### Ask it a question
 
 ```bash
-curl -X POST http://127.0.0.1:3000/api/questions/answer \
+curl -X POST http://127.0.0.1:9090/api/questions/answer \
   -H "Content-Type: application/json" \
   -d '{"question":"What is the time complexity of binary search?","type":"multiple_choice","options":["O(n)","O(log n)","O(n^2)","O(1)"]}'
 ```
@@ -85,11 +85,11 @@ Run the identical command again:
 
 ```bash
 # Too short - should be 400 invalid_request
-curl -X POST http://127.0.0.1:3000/api/questions/answer \
+curl -X POST http://127.0.0.1:9090/api/questions/answer \
   -H "Content-Type: application/json" -d '{"question":"why?"}'
 
 # Unknown route - should be 404 not_found
-curl http://127.0.0.1:3000/api/nope
+curl http://127.0.0.1:9090/api/nope
 ```
 
 - [ ] Both return a `{ "error": { "code", "message" } }` envelope, not a stack
@@ -137,7 +137,7 @@ box, so there is nothing to configure yet.
       features:** the whole point is that the page is untouched
 - [ ] In the page's own DevTools (F12) → **Network**, filter on `answer`. Within
       a few seconds you should see `POST` requests to
-      `http://localhost:3000/api/questions/answer`
+      `http://localhost:9090/api/questions/answer`
 
 > **Requests arrive about one per second.** The content script deliberately
 > spaces them out so a page with twenty questions cannot fire twenty
@@ -223,13 +223,13 @@ spraying errors into the page.
 - [ ] In Options, set Backend URL to `http://localhost:9999`, save
 - [ ] Click **Test connection** → expect "Could not reach the backend at
       http://localhost:9999."
-- [ ] Set it back to `http://localhost:3000`
+- [ ] Set it back to `http://localhost:9090`
 
 ### Rate limiting
 
 ```bash
 for i in $(seq 1 35); do
-  curl -s -o /dev/null -w "%{http_code} " -X POST http://127.0.0.1:3000/api/questions/answer \
+  curl -s -o /dev/null -w "%{http_code} " -X POST http://127.0.0.1:9090/api/questions/answer \
     -H "Content-Type: application/json" \
     -d "{\"question\":\"Rate limit probe number $i please answer\",\"type\":\"short_answer\"}"
 done; echo
@@ -318,7 +318,7 @@ With the backend's own key removed (or for a provider it has no key for):
 
 ```bash
 docker compose up --build
-curl http://127.0.0.1:3000/api/health
+curl http://127.0.0.1:9090/api/health
 ```
 
 - [ ] The container starts and reports healthy

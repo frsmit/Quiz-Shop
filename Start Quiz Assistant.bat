@@ -8,13 +8,16 @@ rem  extensions page. Every run then starts the backend in this window -
 rem  keep it open while you use the extension; close it to stop.
 rem
 rem  Options:  "Start Quiz Assistant.bat" rebuild   - reinstall and rebuild
+rem            "Start Quiz Assistant.bat" share     - also let other computers
+rem                 on this network use this backend (what "Share Quiz
+rem                 Assistant on Network.bat" does); both can be combined
 rem ==========================================================================
 setlocal EnableExtensions
 cd /d "%~dp0"
 title AI Browser Learning Assistant
 set "ROOT=%CD%"
 set "DIST=%ROOT%\extension\dist"
-set "PORT=3000"
+set "PORT=9090"
 
 echo.
 echo  AI Browser Learning Assistant
@@ -40,7 +43,11 @@ echo  [ok] Node.js %NODE_MAJOR%
 
 rem --- 2. Dependencies --------------------------------------------------------
 set "FIRST_RUN="
-if /i "%~1"=="rebuild" set "FIRST_RUN=1"
+set "SHARE="
+for %%a in (%*) do (
+  if /i "%%~a"=="rebuild" set "FIRST_RUN=1"
+  if /i "%%~a"=="share" set "SHARE=1"
+)
 if not exist "node_modules\" set "FIRST_RUN=1"
 if not exist "%DIST%\manifest.json" set "FIRST_RUN=1"
 if not exist "server\dist\index.js" set "FIRST_RUN=1"
@@ -110,14 +117,23 @@ curl -s -o nul --max-time 2 "http://127.0.0.1:%PORT%/api/health" >nul 2>nul
 if not errorlevel 1 (
   echo  [ok] A backend is already running on port %PORT% - nothing to start.
   echo       Close its window to stop it.
+  if defined SHARE (
+    echo       To share it on the network, close that window first, then run
+    echo       this again - a running backend cannot be switched over.
+  )
   goto :done
 )
 netstat -ano | findstr /r /c:":%PORT% .*LISTENING" >nul
 if not errorlevel 1 (
   echo  [!] Another program is already using port %PORT%.
-  echo      Close it, or set PORT=3001 in server\.env and change "Backend URL"
-  echo      in the extension's Settings to http://127.0.0.1:3001.
+  echo      Close it, or set PORT=9091 in server\.env and change "Backend URL"
+  echo      in the extension's Settings to http://127.0.0.1:9091.
   goto :fail
+)
+
+if defined SHARE (
+  call :prepare_share
+  if errorlevel 1 goto :fail
 )
 
 echo.
@@ -125,10 +141,44 @@ echo  [..] Starting the backend on http://127.0.0.1:%PORT%
 echo       Keep this window open while you use the extension.
 echo       Close it ^(or press Ctrl+C^) to stop.
 echo.
+rem HOST here outranks server\.env for this run only, so sharing never
+rem sticks: the next ordinary start is back to this computer only.
+if defined SHARE (set "HOST=0.0.0.0") else (set "HOST=")
 call npm start --workspace server
 echo.
 echo  The backend has stopped.
 goto :done
+
+rem --------------------------------------------------------------------------
+:prepare_share
+rem An access key, and the details to give the other computer.
+echo.
+node "%ROOT%\scripts\share-setup.mjs"
+if errorlevel 1 (
+  echo  [!] Could not prepare server\.env for sharing.
+  exit /b 1
+)
+rem Windows Firewall blocks other computers until the port is allowed, and
+rem a dismissed "Allow Node.js?" prompt leaves a Block rule for node.exe that
+rem beats any Allow rule. scripts\open-firewall.ps1 fixes both; changing the
+rem firewall needs administrator rights, so Windows asks - only when needed.
+set "FIREWALL_PS1=%ROOT%\scripts\open-firewall.ps1"
+powershell -NoProfile -ExecutionPolicy Bypass -File "%FIREWALL_PS1%" -Port %PORT% -Check >nul 2>nul
+if not errorlevel 1 (
+  echo  [ok] Windows Firewall lets other computers reach port %PORT%
+  exit /b 0
+)
+echo  [..] Letting port %PORT% through Windows Firewall - approve the Windows prompt...
+powershell -NoProfile -Command "try { $p = Start-Process powershell -Verb RunAs -Wait -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile -ExecutionPolicy Bypass -File \"%FIREWALL_PS1%\" -Port %PORT%'; exit $p.ExitCode } catch { exit 1 }"
+powershell -NoProfile -ExecutionPolicy Bypass -File "%FIREWALL_PS1%" -Port %PORT% -Check >nul 2>nul
+if errorlevel 1 (
+  echo  [!] Windows Firewall still blocks port %PORT%, so other computers cannot
+  echo      connect. Approve the Windows prompt next time, or ask IT to allow
+  echo      inbound TCP %PORT% for node.exe.
+) else (
+  echo  [ok] Windows Firewall now lets other computers reach port %PORT%
+)
+exit /b 0
 
 rem --------------------------------------------------------------------------
 :open_extensions_page

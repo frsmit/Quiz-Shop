@@ -66,9 +66,9 @@ export const DEFAULT_SETTINGS: ExtensionSettings = {
   aiBaseUrl: '',
   // 127.0.0.1 rather than localhost on purpose. The backend binds IPv4 only
   // (HOST defaults to 127.0.0.1), while `localhost` resolves to ::1 first on
-  // Windows - so if anything else is listening on IPv6 port 3000, that is
+  // Windows - so if anything else is listening on IPv6 port 9090, that is
   // what the extension would talk to.
-  backendUrl: 'http://127.0.0.1:3000',
+  backendUrl: 'http://127.0.0.1:9090',
   backendApiKey: '',
   autoDetect: true,
   autoFill: false,

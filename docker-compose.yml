@@ -12,14 +12,14 @@ services:
       dockerfile: server/Dockerfile
     image: ai-browser-assistant-server
     ports:
-      - '3000:3000'
+      - '9090:9090'
     env_file:
       - server/.env
     environment:
       # Production mode requires API_ACCESS_KEY in server/.env.
       NODE_ENV: production
       HOST: 0.0.0.0
-      PORT: '3000'
+      PORT: '9090'
       # Reach the host's demo page and the unpacked extension.
       CORS_ALLOWED_ORIGINS: 'chrome-extension://*,http://localhost:5173'
     restart: unless-stopped

@@ -27,7 +27,7 @@ WORKDIR /app
 
 ENV NODE_ENV=production \
     HOST=0.0.0.0 \
-    PORT=3000
+    PORT=9090
 
 # npm workspaces hoist dependencies to the root, so there is a single
 # node_modules tree to carry over.
@@ -39,9 +39,9 @@ COPY --from=build /app/server/dist ./server/dist
 # The node image ships a non-root `node` user; use it.
 USER node
 
-EXPOSE 3000
+EXPOSE 9090
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+  CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||9090)+'/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 
 CMD ["node", "server/dist/index.js"]
